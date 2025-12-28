@@ -10,8 +10,8 @@ def main(argv):
         raise SystemExit("Usage: %s filename ..." % sys.argv[0])
 
     for filename in argv:
-        print "# Loading", filename
-        print yaml.dump(BulletML.FromDocument(open(filename, "rU")))
+        print(f"# Loading {filename}")
+        print(yaml.dump(BulletML.FromDocument(open(filename, "r"))))
 
 if __name__ == "__main__":
     main(sys.argv[1:])

@@ -15,125 +15,225 @@ try:
 except ImportError:
     yaml = None
 
-try:
-    import psyco
-except ImportError:
-    pass
-else:
-    psyco.full()
+def show_file_browser(initial_dir=None):
+    """Display GUI file browser for examples directory."""
+    if initial_dir and os.path.isdir(initial_dir):
+        examples_dir = initial_dir
+    else:
+        examples_dir = os.path.join(os.path.dirname(bulletml.__file__), "examples")
+        if not os.path.exists(examples_dir):
+            examples_dir = os.path.join(os.path.dirname(__file__), "examples")
+        if not os.path.exists(examples_dir):
+            examples_dir = "examples"
+        if not os.path.exists(examples_dir):
+            return None, True, examples_dir
 
-def main(argv):
-    if not argv:
-        raise SystemExit("Usage: %s filename ..." % sys.argv[0])
+    files = sorted([f for f in os.listdir(examples_dir) if f.endswith('.xml')])
+    if not files:
+        return None, True, examples_dir
 
-    pygame.display.init()
-    screen = pygame.display.set_mode([600, 600], pygame.DOUBLEBUF)
-    red = pygame.Surface([3, 3])
-    red.fill([255, 0, 0])
-    green = pygame.Surface([3, 3])
-    green.fill([0, 255, 0])
-    blue = pygame.Surface([3, 3])
-    blue.fill([0, 0, 255])
+    pygame.init()
+    screen = pygame.display.set_mode([800, 600])
+    pygame.display.set_caption(f"BulletML Runner - {examples_dir}")
+
+    font = pygame.font.Font(None, 24)
+    small_font = pygame.font.Font(None, 18)
+    tiny_font = pygame.font.Font(None, 16)
+
+    selected_idx = 0
+    scroll_offset = 0
+    visible_items = 20
+
     clock = pygame.time.Clock()
-    target = bulletml.Bullet()
-
-    bullets = dict(red=red, green=green, blue=blue)
-
-    file_idx = 0
 
     while True:
-        filename = argv[file_idx % len(argv)]
-        doc = bulletml.BulletML.FromDocument(open(filename, "rU"))
-        source = bulletml.Bullet.FromDocument(
-            doc, x=150, y=150, target=target, rank=0.5)
-                                         
-        active = set([source])
-        source.vanished = True
-        print(filename)
-        print("  Loaded %d top-level actions." % len(source.actions))
-        frames = 0
-        total = 0
-        paused = False
-        newfile = False
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return None, True, examples_dir
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    return None, True, examples_dir
+                elif event.key == pygame.K_UP:
+                    selected_idx = max(0, selected_idx - 1)
+                    if selected_idx < scroll_offset:
+                        scroll_offset = selected_idx
+                elif event.key == pygame.K_DOWN:
+                    selected_idx = min(len(files) - 1, selected_idx + 1)
+                    if selected_idx >= scroll_offset + visible_items:
+                        scroll_offset = selected_idx - visible_items + 1
+                elif event.key == pygame.K_RETURN:
+                    return [os.path.join(examples_dir, files[selected_idx])], False, examples_dir
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                mx, my = event.pos
+                if 50 <= mx <= 750 and 100 <= my <= 580:
+                    click_idx = (my - 100) // 24 + scroll_offset
+                    if 0 <= click_idx < len(files):
+                        if click_idx == selected_idx:
+                            return [os.path.join(examples_dir, files[click_idx])], False, examples_dir
+                        selected_idx = click_idx
 
-        pygame.display.set_caption(os.path.basename(filename))
+        screen.fill([20, 20, 40])
 
-        while active and not newfile:
-            go = False
+        title = font.render("Select a BulletML file to run:", True, [255, 255, 255])
+        screen.blit(title, [50, 30])
 
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    raise SystemExit
-                elif event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_SPACE:
-                        paused ^= True
-                    elif event.key == pygame.K_RIGHT:
-                        go = True
-                    elif event.key == pygame.K_PAGEUP:
-                        file_idx -= 1
-                        newfile = True
-                    elif event.key == pygame.K_PAGEDOWN:
-                        file_idx += 1
-                        newfile = True
-                    elif event.key == pygame.K_RETURN:
-                        newfile = True
-                    elif event.key == pygame.K_s:
-                        source = bulletml.Bullet.FromDocument(
-                            doc, x=150, y=150, target=target, rank=0.5)
-                        source.vanished = True
-                        active.add(source)
-            target.x, target.y = pygame.mouse.get_pos()
-            target.x /= 2
-            target.y /= 2
-            target.y = 300 - target.y
-            target.px = target.x
-            target.py = target.y
+        help_text = small_font.render("Use arrow keys or mouse to select, Enter to run, Esc to quit", True, [150, 150, 150])
+        screen.blit(help_text, [50, 60])
 
-            collides = False
-            if not paused or go:
-                lactive = list(active)
-                start = time.time()
-                count = len(active)
-                for obj in lactive:
-                    new = obj.step()
-                    total += len(new)
-                    active.update(new)
-                    if (obj.finished
-                        or not (-50 < obj.x < 350)
-                        or not (-50 < obj.y < 350)):
-                        active.remove(obj)
-                if lactive:
-                    collides = collides_all(target, lactive)
-                elapsed = time.time() - start
+        for i in range(visible_items):
+            file_idx = i + scroll_offset
+            if file_idx >= len(files):
+                break
 
-                frames += 1
-                if frames % 100 == 0:
-                    print("  Processing: %04d: %d bullets, %d active." % (
-                        frames, total, count))
-                    if elapsed:
-                        seconds_per_bullet = elapsed / count
-                        bullets_per_second = count / elapsed
-                        print("  %g seconds per bullet (120Hz max: %g)." % (
-                            seconds_per_bullet, bullets_per_second / 120))
+            y_pos = 100 + i * 24
 
-            screen.fill([0, 0, 64] if collides else [0, 0, 0] )
-            for obj in active:
-                try:
-                    x, y = obj.x, obj.y
-                except AttributeError:
-                    pass
-                else:
-                    if not obj.vanished:
-                        x *= 2
-                        y *= 2
-                        x -= 1
-                        y -= 1
-                        bullet = bullets.get(obj.appearance, red)
-                        screen.blit(bullet, [x, 600 - y])
-            clock.tick(60)
-            pygame.display.flip()
+            if file_idx == selected_idx:
+                pygame.draw.rect(screen, [60, 60, 120], [50, y_pos, 700, 24])
 
-        print("  Finished: %04d: %d bullets." % (frames, total))
+            color = [255, 255, 255] if file_idx == selected_idx else [180, 180, 180]
+            text = small_font.render(files[file_idx], True, color)
+            screen.blit(text, [60, y_pos + 4])
+
+        if len(files) > visible_items:
+            scrollbar_height = max(20, (visible_items / len(files)) * 480)
+            scrollbar_pos = (scroll_offset / (len(files) - visible_items)) * (480 - scrollbar_height)
+            pygame.draw.rect(screen, [100, 100, 100], [760, 100 + scrollbar_pos, 10, scrollbar_height])
+
+        pygame.display.flip()
+        clock.tick(30)
+
+def main(argv):
+    current_dir = None
+
+    if argv:
+        if len(argv) == 1 and os.path.isdir(argv[0]):
+            current_dir = argv[0]
+            show_browser = True
+            argv = None
+        else:
+            show_browser = False
+    else:
+        show_browser = True
+
+    while True:
+        if show_browser:
+            argv, should_quit, current_dir = show_file_browser(current_dir)
+            if should_quit:
+                raise SystemExit("No file selected")
+            show_browser = False
+
+        pygame.display.init()
+        screen = pygame.display.set_mode([600, 600], pygame.DOUBLEBUF)
+        red = pygame.Surface([3, 3])
+        red.fill([255, 0, 0])
+        green = pygame.Surface([3, 3])
+        green.fill([0, 255, 0])
+        blue = pygame.Surface([3, 3])
+        blue.fill([0, 0, 255])
+        clock = pygame.time.Clock()
+        target = bulletml.Bullet()
+
+        bullets = dict(red=red, green=green, blue=blue)
+
+        file_idx = 0
+        return_to_browser = False
+
+        while not return_to_browser:
+            filename = argv[file_idx % len(argv)]
+            doc = bulletml.BulletML.FromDocument(open(filename, "r"))
+            source = bulletml.Bullet.FromDocument(
+                doc, x=150, y=150, target=target, rank=0.5)
+
+            active = set([source])
+            source.vanished = True
+            print(filename)
+            print("  Loaded %d top-level actions." % len(source.actions))
+            frames = 0
+            total = 0
+            paused = False
+            newfile = False
+
+            pygame.display.set_caption(os.path.basename(filename))
+
+            while active and not newfile and not return_to_browser:
+                go = False
+
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        raise SystemExit
+                    elif event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_ESCAPE:
+                            return_to_browser = True
+                            show_browser = True
+                        elif event.key == pygame.K_SPACE:
+                            paused ^= True
+                        elif event.key == pygame.K_RIGHT:
+                            go = True
+                        elif event.key == pygame.K_PAGEUP:
+                            file_idx -= 1
+                            newfile = True
+                        elif event.key == pygame.K_PAGEDOWN:
+                            file_idx += 1
+                            newfile = True
+                        elif event.key == pygame.K_RETURN:
+                            newfile = True
+                        elif event.key == pygame.K_s:
+                            source = bulletml.Bullet.FromDocument(
+                                doc, x=150, y=150, target=target, rank=0.5)
+                            source.vanished = True
+                            active.add(source)
+                target.x, target.y = pygame.mouse.get_pos()
+                target.x //= 2
+                target.y //= 2
+                target.y = 300 - target.y
+                target.px = target.x
+                target.py = target.y
+
+                collides = False
+                if not paused or go:
+                    lactive = list(active)
+                    start = time.time()
+                    count = len(active)
+                    for obj in lactive:
+                        new = obj.step()
+                        total += len(new)
+                        active.update(new)
+                        if (obj.finished
+                            or not (-50 < obj.x < 350)
+                            or not (-50 < obj.y < 350)):
+                            active.remove(obj)
+                    if lactive:
+                        collides = collides_all(target, lactive)
+                    elapsed = time.time() - start
+
+                    frames += 1
+                    if frames % 100 == 0:
+                        print("  Processing: %04d: %d bullets, %d active." % (
+                            frames, total, count))
+                        if elapsed:
+                            seconds_per_bullet = elapsed / count
+                            bullets_per_second = count / elapsed
+                            print("  %g seconds per bullet (120Hz max: %g)." % (
+                                seconds_per_bullet, bullets_per_second / 120))
+
+                screen.fill([0, 0, 64] if collides else [0, 0, 0] )
+                for obj in active:
+                    try:
+                        x, y = obj.x, obj.y
+                    except AttributeError:
+                        pass
+                    else:
+                        if not obj.vanished:
+                            x *= 2
+                            y *= 2
+                            x -= 1
+                            y -= 1
+                            bullet = bullets.get(obj.appearance, red)
+                            screen.blit(bullet, [x, 600 - y])
+                clock.tick(60)
+                pygame.display.flip()
+
+            print("  Finished: %04d: %d bullets." % (frames, total))
 
 if __name__ == "__main__":
     main(sys.argv[1:])

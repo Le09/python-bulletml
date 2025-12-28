@@ -1,15 +1,35 @@
-[tool.poetry]
+[project]
 name = "python-bulletml"
-version = "0.1.0"
-description = ""
-authors = ["mcgillij <mcgillivray.jason@gmail.com>"]
+version = "3.0.0"
+description = "Parse and run BulletML scripts"
+authors = [
+    {name = "Joe Wreschnig", email = "joe.wreschnig@gmail.com"},
+    {name = "mcgillij", email = "mcgillivray.jason@gmail.com"}
+]
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.9"
+keywords = ["bulletml", "shmup", "shooter", "game", "bullets"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Games/Entertainment",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "pygame>=2.6.1",
+]
 
-[tool.poetry.dependencies]
-python = "^3.9"
-pygame = "^2.0.1"
-
-[tool.poetry.dev-dependencies]
+[project.urls]
+Homepage = "https://yukkurigames.com/python-bulletml/"
+Repository = "https://github.com/Le09/python-bulletml"
 
 [build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"

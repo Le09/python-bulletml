@@ -23,13 +23,62 @@ Use Page Up and Page Down to switch between bullet definitions, S to
 respawn the bullet pattern, and Enter to restart it.
 
 
+## Requirements
+
+- Python 3.9 or later
+- pygame 2.6.1 or later
+- C compiler (for building the collision extension)
+
+On Linux, you may need SDL2 development libraries:
+```bash
+# Arch/Manjaro
+sudo pacman -S sdl2_ttf sdl2_image sdl2_mixer
+
+# Debian/Ubuntu
+sudo apt install libsdl2-ttf-dev libsdl2-image-dev libsdl2-mixer-dev
+```
+
 ## Installing
 
-BulletML requires Python 2.6 or later. It should work on Python 3. It
-has no dependencies outside the CPython standard library.
+### From PyPI (when published)
+```bash
+pip install python-bulletml
+```
 
-    $ ./setup.py build
-    $ sudo ./setup.py install
+### From Source
+
+Using uv (recommended):
+```bash
+uv pip install .
+```
+
+Or using pip:
+```bash
+pip install .
+```
+
+### Development Installation
+```bash
+uv pip install -e .
+```
+
+## Building
+
+To build distribution packages:
+```bash
+uv build
+```
+
+This creates wheel and source distributions in the `dist/` directory.
+
+## Running Tests
+
+To run the test suite:
+```bash
+python setup.py test
+```
+
+Note: Some YAML-related tests may fail due to optional YAML serialization features. Core functionality tests should all pass.
 
 
 ## License

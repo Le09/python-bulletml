@@ -104,7 +104,7 @@ def collides_all(a, others):
     it is not currently).
 
     """
-    return filter(lambda o: collides(a, o), others)
+    return list(filter(lambda o: collides(a, o), others))
 
 try:
     from bulletml._collision import collides, overlaps, collides_all

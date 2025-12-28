@@ -228,14 +228,27 @@ static struct PyMethodDef s_apymeth[] = {
     {NULL, NULL, 0, NULL}
 };
 
-PyMODINIT_FUNC init_collision(void)
-{
-    s_ppykX = PyString_FromStringAndSize(STR_AND_SIZE("x"));
-    s_ppykY = PyString_FromStringAndSize(STR_AND_SIZE("y"));
-    s_ppykPX = PyString_FromStringAndSize(STR_AND_SIZE("px"));
-    s_ppykPY = PyString_FromStringAndSize(STR_AND_SIZE("py"));
-    s_ppykRadius = PyString_FromStringAndSize(STR_AND_SIZE("radius"));
+static struct PyModuleDef collision_module = {
+    PyModuleDef_HEAD_INIT,
+    "bulletml._collision",
+    "Optimized collision detection functions.",
+    -1,
+    s_apymeth
+};
 
-    if (s_ppykX && s_ppykY && s_ppykPX && s_ppykPY && s_ppykRadius)
-        Py_InitModule3("bulletml._collision", s_apymeth, s_pchModDoc);
+PyMODINIT_FUNC PyInit__collision(void)
+{
+    PyObject *module;
+
+    s_ppykX = PyUnicode_FromStringAndSize(STR_AND_SIZE("x"));
+    s_ppykY = PyUnicode_FromStringAndSize(STR_AND_SIZE("y"));
+    s_ppykPX = PyUnicode_FromStringAndSize(STR_AND_SIZE("px"));
+    s_ppykPY = PyUnicode_FromStringAndSize(STR_AND_SIZE("py"));
+    s_ppykRadius = PyUnicode_FromStringAndSize(STR_AND_SIZE("radius"));
+
+    if (!s_ppykX || !s_ppykY || !s_ppykPX || !s_ppykPY || !s_ppykRadius)
+        return NULL;
+
+    module = PyModule_Create(&collision_module);
+    return module;
 }

@@ -20,7 +20,7 @@ for filename in glob.glob("examples/*/*.xml"):
     basename = os.path.basename(filename)[:-4].replace("-", "_")
 
     def test_xml(self, filename=filename):
-        BulletML.FromDocument(open(filename, "rU"))
+        BulletML.FromDocument(open(filename, "r"))
     setattr(Texamples_xml, "test_" + basename, test_xml)
 
     try:
@@ -29,18 +29,18 @@ for filename in glob.glob("examples/*/*.xml"):
         pass
     else:
         def test_yaml(self, filename=filename):
-            doc = BulletML.FromDocument(open(filename, "rU"))
-            doc = yaml.load(yaml.dump(doc))
-            doc = yaml.load(yaml.dump(doc))
+            doc = BulletML.FromDocument(open(filename, "r"))
+            doc = yaml.load(yaml.dump(doc), Loader=yaml.FullLoader)
+            doc = yaml.load(yaml.dump(doc), Loader=yaml.FullLoader)
         setattr(Texamples_yaml, "test_" + basename, test_yaml)
 
     def test_repr(self, filename=filename):
-        doc = BulletML.FromDocument(open(filename, "rU"))
+        doc = BulletML.FromDocument(open(filename, "r"))
         repr(doc)
     setattr(Texamples_repr, "test_" + basename, test_repr)
 
     def test_run(self, filename=filename):
-        doc = BulletML.FromDocument(open(filename, "rU"))
+        doc = BulletML.FromDocument(open(filename, "r"))
         bullets = [Bullet.FromDocument(doc)]
         for i in range(100):
             for bullet in bullets:

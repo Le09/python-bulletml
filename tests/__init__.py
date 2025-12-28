@@ -55,8 +55,8 @@ class Result(unittest.TestResult):
 
 class Runner(object):
     def run(self, test):
-        suite = unittest.makeSuite(test)
-        pref = '%s (%d): ' % (test.__name__, len(suite._tests))
+        suite = unittest.TestLoader().loadTestsFromTestCase(test)
+        pref = '%s (%d): ' % (test.__name__, suite.countTestCases())
         print(pref + " " * (25 - len(pref)), end=" ")
         result = Result()
         suite(result)

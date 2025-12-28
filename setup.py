@@ -5,16 +5,21 @@ import os
 import shutil
 import sys
 
-from distutils.core import setup, Command, Extension
-from distutils.command.clean import clean as distutils_clean
-from distutils.command.sdist import sdist as distutils_sdist
+from setuptools import setup, Command, Extension
+from setuptools.command.build_ext import build_ext
+from setuptools.command.sdist import sdist as setuptools_sdist
 
 
-class clean(distutils_clean):
+class clean(Command):
+    description = "clean build artifacts"
+    user_options = []
+
+    def initialize_options(self):
+        pass
+
+    def finalize_options(self):
+        pass
     def run(self):
-        # In addition to what the normal clean run does, remove pyc
-        # and pyo and backup files from the source tree.
-        distutils_clean.run(self)
 
         def should_remove(filename):
             if (filename.lower()[-4:] in [".pyc", ".pyo"]
@@ -90,10 +95,9 @@ class coverage_cmd(Command):
             coverage, total_lines - bad_lines, total_lines, pct))
 
 
-class sdist(distutils_sdist):
+class sdist(setuptools_sdist):
     def run(self):
-        self.run_command("test")
-        distutils_sdist.run(self)
+        setuptools_sdist.run(self)
 
 
 class test_cmd(Command):
@@ -116,34 +120,19 @@ class test_cmd(Command):
             raise SystemExit("Test failures are listed above.")
 
 if __name__ == "__main__":
-    setup(cmdclass=dict(clean=clean, test=test_cmd, coverage=coverage_cmd,
-                        sdist=sdist),
-          name="python-bulletml", version="3",
-          url="https://yukkurigames.com/python-bulletml/",
-          description="parse and run BulletML scripts",
-          author="Joe Wreschnig",
-          author_email="joe.wreschnig@gmail.com",
-          license="MIT-style",
-          packages=["bulletml"],
-          data_files=glob.glob("examples/*/*.xml") + ["examples/template.xml"],
-          scripts=["bulletml-runner", "bulletml-to-bulletyaml"],
-          ext_modules=[Extension(
-              'bulletml._collision',
-              [os.path.join('bulletml', '_collision.c')])],
-          long_description="""\
-BulletML is the Bullet Markup Language. BulletML can describe the
-barrage of bullets in shooting games. (For example Progear, Psyvariar,
-Gigawing2, G DARIUS, XEVIOUS, ...) This module parses and executes
-BulletML scripts in Python. All data structures in it are
-renderer-agnostic. A sample renderer for Pygame is included. The full
-API documentation is contained in its Python docstrings.
-
-In addition to the standard BulletML XML format, this module supports
-an equivalent YAML format. For convenience, two simple collision
-routines are provided, bulletml.overlaps for stationary circles and
-bulletml.collides for moving circles.
-
-More information is available at the BulletML homepage,
-http://www.asahi-net.or.jp/~cs8k-cyu/bulletml/index_e.html, or the
-python-bulletml homepage, https://yukkurigames.com/python-bulletml/.
-""")
+    setup(
+        cmdclass={
+            'clean': clean,
+            'test': test_cmd,
+            'coverage': coverage_cmd,
+            'sdist': sdist
+        },
+        packages=["bulletml"],
+        package_data={
+            'bulletml': ['examples/*.xml']
+        },
+        scripts=["bulletml-runner", "bulletml-to-bulletyaml"],
+        ext_modules=[
+            Extension('bulletml._collision', [os.path.join('bulletml', '_collision.c')])
+        ],
+    )
