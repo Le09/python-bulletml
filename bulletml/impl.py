@@ -25,17 +25,21 @@ class Action(object):
         self.actions = actions
         self.parent = parent
         self.repeat = repeat
+        self.repeat_total = repeat
         self.wait_frames = 0
         self.speed = 0
         self.speed_frames = 0
         self.direction = 0
         self.direction_frames = 0
+        self.power = 0
+        self.power_frames = 0
         self.aiming = False
         self.mx = 0
         self.my = 0
         self.accel_frames = 0
         self.previous_fire_direction = 0
         self.previous_fire_speed = 0
+        self.previous_fire_power = 0
         self.params = params
         self.pc = -1
         self.finished = False
@@ -60,11 +64,14 @@ class Action(object):
         self.aiming = other.aiming
         self.speed_frames = other.speed_frames
         self.speed = other.speed
+        self.power_frames = other.power_frames
+        self.power = other.power
         self.accel_frames = other.accel_frames
         self.mx = other.mx
         self.my = other.my
         self.previous_fire_direction = other.previous_fire_direction
         self.previous_fire_speed = other.previous_fire_speed
+        self.previous_fire_power = other.previous_fire_power
 
     def step(self, owner, created):
         """Advance by one frame."""
@@ -81,6 +88,10 @@ class Action(object):
             else:
                 owner.direction += self.direction
 
+        if self.power_frames > 0:
+            self.power_frames -= 1
+            owner.power += self.power
+
         if self.accel_frames > 0:
             self.accel_frames -= 1
             owner.mx += self.mx
@@ -95,6 +106,7 @@ class Action(object):
 
         s_params = self.params
         rank = owner.rank
+        loop_index = self.repeat_total - self.repeat
 
         while True:
             self.pc += 1
@@ -112,9 +124,10 @@ class Action(object):
                     break
                 else:
                     self.pc = 0
+                    loop_index = self.repeat_total - self.repeat
                     action = self.actions[self.pc]
 
-            if action(owner, self, s_params, rank, created):
+            if action(owner, self, s_params, rank, created, loop_index):
                 break
 
 class Bullet(object):
@@ -126,6 +139,7 @@ class Bullet(object):
     mx, my - X/Y axis-oriented speed modifier ("acceleration")
     direction - direction of movement, in radians
     speed - speed of movement, in units per frame
+    power - bullet power level, default 1
     target - object with .x and .y fields for "aim" directions
     vanished - set to true by a <vanish> action
     rank - game difficulty, 0 to 1, default 0.5
@@ -135,7 +149,7 @@ class Bullet(object):
     finished - true if all actions are finished and the bullet vanished
 
     Contructor Arguments:
-    x, y, direction, speed, target, rank, tags, appearance, radius
+    x, y, direction, speed, power, target, rank, tags, appearance, radius
         - same as the above attributes
     actions - internal action list
     Action - custom Action constructor
@@ -144,7 +158,7 @@ class Bullet(object):
 
     def __init__(self, x=0, y=0, direction=0, speed=0, target=None,
                  actions=(), rank=0.5, tags=(), appearance=None,
-                 radius=0.5):
+                 radius=0.5, power=1):
         self.x = self.px = x
         self.y = self.py = y
         self.radius = radius
@@ -152,6 +166,7 @@ class Bullet(object):
         self.my = 0
         self.direction = direction
         self.speed = speed
+        self.power = power
         self.vanished = False
         self.finished = False
         self.target = target
@@ -170,10 +185,10 @@ class Bullet(object):
                    target=target, actions=actions, rank=rank)
 
     def __repr__(self):
-        return ("%s(%r, %r, accel=%r, direction=%r, speed=%r, "
+        return ("%s(%r, %r, accel=%r, direction=%r, speed=%r, power=%r, "
                 "actions=%r, target=%r, appearance=%r, vanished=%r)") % (
             type(self).__name__, self.x, self.y, (self.mx, self.my),
-            self.direction, self.speed, self.actions, self.target,
+            self.direction, self.speed, self.power, self.actions, self.target,
             self.appearance, self.vanished)
 
     @property

@@ -6,6 +6,7 @@ http://www.asahi-net.or.jp/~cs8k-cyu/bulletml/index_e.html
 # BulletML assumes 1/2 = 0.5.
 from __future__ import division
 
+import math
 import random
 import re
 
@@ -28,10 +29,35 @@ class NumberDef(object):
     0.7 + 0.9*$rand
     180-$rank*20
     (2+$1)*0.3
+    sin($i * pi / 180) * 45
+    sqrt(2 + $1)
 
     """
 
-    GLOBALS = dict(random=random.random, __builtins__={})
+    GLOBALS = dict(
+        random=random.random,
+        sin=math.sin,
+        cos=math.cos,
+        tan=math.tan,
+        asin=math.asin,
+        acos=math.acos,
+        atan=math.atan,
+        atan2=math.atan2,
+        abs=abs,
+        sqrt=math.sqrt,
+        pow=pow,
+        exp=math.exp,
+        log=math.log,
+        log10=math.log10,
+        floor=math.floor,
+        ceil=math.ceil,
+        round=round,
+        min=min,
+        max=max,
+        pi=math.pi,
+        e=math.e,
+        __builtins__={}
+    )
 
     def __init__(self, expr):
         try:
@@ -47,12 +73,12 @@ class NumberDef(object):
         self.string = expr = str(expr)
         repl = lambda match: "params[%d]" % (int(match.group()[1:]) - 1)
         expr = re.sub(r"\$\d+", repl, expr.lower())
-        self.__expr = expr.replace("$rand", "random()").replace("$rank", "rank")
+        self.__expr = expr.replace("$rand", "random()").replace("$rank", "rank").replace("$i", "i")
         try:
             try:
                 self._value = eval(self.__expr, dict(__builtins__={}))
             except NameError:
-                variables = dict(rank=1, params=[0] * 99)
+                variables = dict(rank=1, params=[0] * 99, i=0)
                 value = eval(self.__expr, self.GLOBALS, variables)
                 if not isinstance(value, (int, float)):
                     raise TypeError(expr)
@@ -64,11 +90,17 @@ class NumberDef(object):
             raise ExprError(expr)
         self.__expr = compile(self.__expr, __file__, "eval")
 
-    def __call__(self, params, rank):
-        """Evaluate the expression and return its value."""
+    def __call__(self, params, rank, i=0):
+        """Evaluate the expression and return its value.
+
+        Args:
+            params: List of parameter values
+            rank: Difficulty rank (0.0 to 1.0)
+            i: Loop iteration index (0-based, for $i in repeat loops)
+        """
         if self._value is not None:
             return self._value
-        variables = { 'rank': rank, 'params': params }
+        variables = { 'rank': rank, 'params': params, 'i': i }
         return eval(self.__expr, self.GLOBALS, variables)
 
     def __repr__(self):
@@ -81,8 +113,8 @@ class INumberDef(NumberDef):
         if self._value is not None:
             self._value = int(round(self._value))
 
-    def __call__(self, params, rank):
+    def __call__(self, params, rank, i=0):
         # Avoid int(round(__call__())) overhead for constants.
         if self._value is not None:
             return self._value
-        return int(round(super(INumberDef, self).__call__(params, rank)))
+        return int(round(super(INumberDef, self).__call__(params, rank, i)))

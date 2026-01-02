@@ -58,8 +58,8 @@ class ParamList(object):
         return cls([NumberDef(subelem.text) for subelem in element
                     if realtag(subelem) == "param"])
 
-    def __call__(self, params, rank):
-        return [param(params, rank) for param in self.params]
+    def __call__(self, params, rank, i=0):
+        return [param(params, rank, i) for param in self.params]
 
     def __repr__(self):
         return "%s(%r)" % (type(self).__name__, self.params)
@@ -87,8 +87,8 @@ class Direction(object):
         """Construct using an ElementTree-style element."""
         return cls(element.get("type", default), NumberDef(element.text))
 
-    def __call__(self, params, rank):
-        return (radians(self.value(params, rank)), self.type)
+    def __call__(self, params, rank, i=0):
+        return (radians(self.value(params, rank, i)), self.type)
 
     def __repr__(self):
         return "%s(%r, type=%r)" % (
@@ -125,9 +125,9 @@ class ChangeDirection(object):
         except UnboundLocalError as exc:
             raise ParseError(str(exc))
 
-    def __call__(self, owner, action, params, rank, created):
-        frames = self.term(params, rank)
-        direction, type = self.direction(params, rank)
+    def __call__(self, owner, action, params, rank, created, i=0):
+        frames = self.term(params, rank, i)
+        direction, type = self.direction(params, rank, i)
         action.direction_frames = frames
         action.aiming = False
         if type == "sequence":
@@ -173,8 +173,37 @@ class Speed(object):
         """Construct using an ElementTree-style element."""
         return cls(element.get("type", "absolute"), NumberDef(element.text))
 
-    def __call__(self, params, rank):
-        return (self.value(params, rank), self.type)
+    def __call__(self, params, rank, i=0):
+        return (self.value(params, rank, i), self.type)
+
+    def __repr__(self):
+        return "%s(%r, type=%r)" % (type(self).__name__, self.value, self.type)
+
+class Power(object):
+    """Raw power value."""
+
+    VALID_TYPES = ["relative", "absolute", "sequence"]
+
+    def __init__(self, type, value):
+        if type not in self.VALID_TYPES:
+            raise ValueError("invalid type %r" % type)
+        self.type = intern(type)
+        self.value = value
+
+    def __getstate__(self):
+        return [('type', self.type), ('value', self.value.expr)]
+
+    def __setstate__(self, state):
+        state = dict(state)
+        self.__init__(state["type"], NumberDef(state["value"]))
+
+    @classmethod
+    def FromXML(cls, doc, element):
+        """Construct using an ElementTree-style element."""
+        return cls(element.get("type", "absolute"), NumberDef(element.text))
+
+    def __call__(self, params, rank, i=0):
+        return (self.value(params, rank, i), self.type)
 
     def __repr__(self):
         return "%s(%r, type=%r)" % (type(self).__name__, self.value, self.type)
@@ -210,9 +239,9 @@ class ChangeSpeed(object):
         except UnboundLocalError as exc:
             raise ParseError(str(exc))
 
-    def __call__(self, owner, action, params, rank, created):
-        frames = self.term(params, rank)
-        speed, type = self.speed(params, rank)
+    def __call__(self, owner, action, params, rank, created, i=0):
+        frames = self.term(params, rank, i)
+        speed, type = self.speed(params, rank, i)
         action.speed_frames = frames
         if frames <= 0:
             if type == "absolute":
@@ -229,6 +258,57 @@ class ChangeSpeed(object):
     def __repr__(self):
         return "%s(term=%r, speed=%r)" % (
             type(self).__name__, self.term, self.speed)
+
+class ChangePower(object):
+    """Power change over time."""
+
+    def __init__(self, term, power):
+        self.term = term
+        self.power = power
+
+    def __getstate__(self):
+        return [('frames', self.term.expr),
+                ('type', self.power.type),
+                ('value', self.power.value.expr)]
+
+    def __setstate__(self, state):
+        state = dict(state)
+        self.__init__(INumberDef(state["frames"]),
+                      Power(state["type"], NumberDef(state["value"])))
+
+    @classmethod
+    def FromXML(cls, doc, element):
+        """Construct using an ElementTree-style element."""
+        for subelem in list(element):
+            tag = realtag(subelem)
+            if tag == "power":
+                power = Power.FromXML(doc, subelem)
+            elif tag == "term":
+                term = INumberDef(subelem.text)
+        try:
+            return cls(term, power)
+        except UnboundLocalError as exc:
+            raise ParseError(str(exc))
+
+    def __call__(self, owner, action, params, rank, created, i=0):
+        frames = self.term(params, rank, i)
+        power, type = self.power(params, rank, i)
+        action.power_frames = frames
+        if frames <= 0:
+            if type == "absolute":
+                owner.power = power
+            elif type == "relative":
+                owner.power += power
+        elif type == "sequence":
+            action.power = power
+        elif type == "relative":
+            action.power = power / frames
+        else:
+            action.power = (power - owner.power) / frames
+
+    def __repr__(self):
+        return "%s(term=%r, power=%r)" % (
+            type(self).__name__, self.term, self.power)
 
 class Wait(object):
     """Wait for some frames."""
@@ -247,8 +327,8 @@ class Wait(object):
         """Construct using an ElementTree-style element."""
         return cls(INumberDef(element.text))
 
-    def __call__(self, owner, action, params, rank, created):
-        action.wait_frames = self.frames(params, rank)
+    def __call__(self, owner, action, params, rank, created, i=0):
+        action.wait_frames = self.frames(params, rank, i)
         return True
 
     def __repr__(self):
@@ -271,7 +351,7 @@ class Tag(object):
         """Construct using an ElementTree-style element."""
         return cls(element.text)
 
-    def __call__(self, owner, action, params, rank, created):
+    def __call__(self, owner, action, params, rank, created, i=0):
         owner.tags.add(self.tag)
 
 class Untag(object):
@@ -291,7 +371,7 @@ class Untag(object):
         """Construct using an ElementTree-style element."""
         return cls(element.text)
 
-    def __call__(self, owner, action, params, rank, created):
+    def __call__(self, owner, action, params, rank, created, i=0):
         try:
             owner.tags.remove(self.tag)
         except KeyError:
@@ -314,7 +394,7 @@ class Appearance(object):
         """Construct using an ElementTree-style element."""
         return cls(element.text)
 
-    def __call__(self, owner, action, params, rank, created):
+    def __call__(self, owner, action, params, rank, created, i=0):
         owner.apearance = self.appearance
 
 class Vanish(object):
@@ -331,7 +411,7 @@ class Vanish(object):
     def __repr__(self):
         return "%s()" % (type(self).__name__)
 
-    def __call__(self, owner, action, params, rank, created):
+    def __call__(self, owner, action, params, rank, created, i=0):
         owner.vanish()
         return True
 
@@ -365,9 +445,9 @@ class Repeat(object):
         except UnboundLocalError as exc:
             raise ParseError(str(exc))
 
-    def __call__(self, owner, action, params, rank, created):
-        repeat = self.times(params, rank)
-        return self.action(owner, action, params, rank, created, repeat)
+    def __call__(self, owner, action, params, rank, created, i=0):
+        repeat = self.times(params, rank, i)
+        return self.action(owner, action, params, rank, created, repeat, i)
 
     def __repr__(self):
         return "%s(%r, %r)" % (type(self).__name__, self.times, self.action)
@@ -411,8 +491,8 @@ class If(object):
         except UnboundLocalError as exc:
             raise ParseError(str(exc))
 
-    def __call__(self, owner, action, params, rank, created):
-        if self.cond(params, rank):
+    def __call__(self, owner, action, params, rank, created, i=0):
+        if self.cond(params, rank, i):
             branch = self.then
         else:
             branch = self.else_
@@ -472,10 +552,10 @@ class Accel(object):
         except AttributeError:
             raise ParseError
 
-    def __call__(self, owner, action, params, rank, created):
-        frames = self.term(params, rank)
-        horizontal = self.horizontal and self.horizontal(params, rank)
-        vertical = self.vertical and self.vertical(params, rank)
+    def __call__(self, owner, action, params, rank, created, i=0):
+        frames = self.term(params, rank, i)
+        horizontal = self.horizontal and self.horizontal(params, rank, i)
+        vertical = self.vertical and self.vertical(params, rank, i)
         action.accel_frames = frames
         if horizontal:
             mx, type = horizontal
@@ -511,10 +591,11 @@ class Accel(object):
 class BulletDef(object):
     """Bullet definition."""
 
-    def __init__(self, actions=(), direction=None, speed=None, tags=(),
+    def __init__(self, actions=(), direction=None, speed=None, power=None, tags=(),
                  appearance=None):
         self.direction = direction
         self.speed = speed
+        self.power = power
         self.actions = list(actions)
         self.tags = set(tags)
         self.appearance = appearance
@@ -525,6 +606,8 @@ class BulletDef(object):
             state.append(("direction", self.direction))
         if self.speed:
             state.append(("speed", self.speed))
+        if self.power:
+            state.append(("power", self.power))
         if self.actions:
             state.append(("actions", self.actions))
         if self.tags:
@@ -543,6 +626,7 @@ class BulletDef(object):
         actions = []
         speed = None
         direction = None
+        power = None
         tags = set()
         for subelem in list(element):
             tag = realtag(subelem)
@@ -550,22 +634,25 @@ class BulletDef(object):
                 direction = Direction.FromXML(doc, subelem)
             elif tag == "speed":
                 speed = Speed.FromXML(doc, subelem)
+            elif tag == "power":
+                power = Power.FromXML(doc, subelem)
             elif tag == "action":
                 actions.append(ActionDef.FromXML(doc, subelem))
             elif tag == "actionRef":
                 actions.append(ActionRef.FromXML(doc, subelem))
             elif tag == "tag":
                 tags.add(subelem.text)
-        dfn = cls(actions, direction, speed, tags)
+        dfn = cls(actions, direction, speed, power, tags)
         doc._bullets[element.get("label")] = dfn
         return dfn
 
-    def __call__(self, owner, action, params, rank, created):
+    def __call__(self, owner, action, params, rank, created, i=0):
         actions = [a(None, action, params, rank, created)
                    for a in self.actions]
         return (
-            self.direction and self.direction(params, rank),
-            self.speed and self.speed(params, rank),
+            self.direction and self.direction(params, rank, i),
+            self.speed and self.speed(params, rank, i),
+            self.power and self.power(params, rank, i),
             self.tags,
             self.appearance,
             actions)
@@ -602,8 +689,8 @@ class BulletRef(object):
         doc._bullet_refs.append(bullet)
         return bullet
 
-    def __call__(self, owner, action, params, rank, created):
-        params = self.params(params, rank)
+    def __call__(self, owner, action, params, rank, created, i=0):
+        params = self.params(params, rank, i)
         return self.bullet(owner, action, params, rank, created)
 
     def __repr__(self):
@@ -648,8 +735,8 @@ class ActionDef(object):
         doc._actions[element.get("label")] = dfn
         return dfn
 
-    def __call__(self, owner, action, params, rank, created=(), repeat=1):
-        Action = action if isinstance(action, type) else type(action) 
+    def __call__(self, owner, action, params, rank, created=(), repeat=1, i=0):
+        Action = action if isinstance(action, type) else type(action)
         parent = None if owner is None else action
         child = Action(parent, self.actions, params, rank, repeat)
         if owner is not None:
@@ -688,9 +775,9 @@ class ActionRef(object):
         doc._action_refs.append(action)
         return action
 
-    def __call__(self, owner, action, params, rank, created=(), repeat=1):
-        params = self.params(params, rank)
-        return self.action(owner, action, params, rank, created, repeat)
+    def __call__(self, owner, action, params, rank, created=(), repeat=1, i=0):
+        params = self.params(params, rank, i)
+        return self.action(owner, action, params, rank, created, repeat, i)
 
     def __repr__(self):
         return "%s(params=%r, action=%r)" % (
@@ -736,18 +823,19 @@ class Offset(object):
                 y = NumberDef(subelem.text)
         return cls(type, x, y)
 
-    def __call__(self, params, rank):
-        return (self.x(params, rank) if self.x else 0,
-                self.y(params, rank) if self.y else 0)
+    def __call__(self, params, rank, i=0):
+        return (self.x(params, rank, i) if self.x else 0,
+                self.y(params, rank, i) if self.y else 0)
 
 class FireDef(object):
     """Fire definition (creates a bullet)."""
 
-    def __init__(self, bullet, direction=None, speed=None, offset=None,
+    def __init__(self, bullet, direction=None, speed=None, power=None, offset=None,
                  tags=(), appearance=None):
         self.bullet = bullet
         self.direction = direction
         self.speed = speed
+        self.power = power
         self.offset = offset
         self.tags = set(tags)
         self.appearance = appearance
@@ -758,6 +846,8 @@ class FireDef(object):
             state.append(("direction", self.direction))
         if self.speed:
             state.append(("speed", self.speed))
+        if self.power:
+            state.append(("power", self.power))
         if self.offset:
             state.append(("offset", self.offset))
         if self.tags:
@@ -785,6 +875,7 @@ class FireDef(object):
         """Construct using an ElementTree-style element."""
         direction = None
         speed = None
+        power = None
         offset = None
         tags = set()
         appearance = None
@@ -795,6 +886,8 @@ class FireDef(object):
                 direction = Direction.FromXML(doc, subelem, "aim")
             elif tag == "speed":
                 speed = Speed.FromXML(doc, subelem)
+            elif tag == "power":
+                power = Power.FromXML(doc, subelem)
             elif tag == "bullet":
                 bullet = BulletDef.FromXML(doc, subelem)
             elif tag == "bulletRef":
@@ -806,20 +899,22 @@ class FireDef(object):
             elif tag == "appearance":
                 appearance = subelem.text
         try:
-            fire = cls(bullet, direction, speed, offset, tags, appearance)
+            fire = cls(bullet, direction, speed, power, offset, tags, appearance)
         except UnboundLocalError as exc:
             raise ParseError(str(exc))
         else:
             doc._fires[element.get("label")] = fire
             return fire
 
-    def __call__(self, owner, action, params, rank, created):
-        direction, speed, tags, appearance, actions = self.bullet(
+    def __call__(self, owner, action, params, rank, created, i=0):
+        direction, speed, power, tags, appearance, actions = self.bullet(
             owner, action, params, rank, created)
         if self.direction is not None:
-            direction = self.direction(params, rank)
+            direction = self.direction(params, rank, i)
         if self.speed is not None:
-            speed = self.speed(params, rank)
+            speed = self.speed(params, rank, i)
+        if self.power is not None:
+            power = self.power(params, rank, i)
         tags = tags.union(self.tags)
         if self.appearance is not None:
             appearance = self.appearance
@@ -851,10 +946,20 @@ class FireDef(object):
             speed = 1
         action.previous_fire_speed = speed
 
+        if power is not None:
+            power, type = power
+            if type == "sequence":
+                power += action.previous_fire_power
+            elif type == "relative":
+                power += owner.power
+        else:
+            power = 1
+        action.previous_fire_power = power
+
         x = owner.x
         y = owner.y
         if self.offset is not None:
-            off_x, off_y = self.offset(params, rank)
+            off_x, off_y = self.offset(params, rank, i)
             if self.offset.type == "relative":
                 s = sin(direction)
                 c = cos(direction)
@@ -867,7 +972,7 @@ class FireDef(object):
         if appearance is None:
             appearance = owner.appearance
         bullet = owner.__class__(
-            x=x, y=y, direction=direction, speed=speed,
+            x=x, y=y, direction=direction, speed=speed, power=power,
             target=owner.target, actions=actions, rank=rank,
             appearance=appearance, tags=tags)
         created.append(bullet)
@@ -904,8 +1009,8 @@ class FireRef(object):
         doc._fire_refs.append(fired)
         return fired
 
-    def __call__(self, owner, action, params, rank, created):
-        params = self.params(params, rank)
+    def __call__(self, owner, action, params, rank, created, i=0):
+        params = self.params(params, rank, i)
         return self.fire(owner, action, params, rank, created)
 
     def __repr__(self):
@@ -1029,6 +1134,7 @@ ActionDef.CONSTRUCTORS = dict(
     fire=FireDef,
     fireRef=FireRef,
     changeSpeed=ChangeSpeed,
+    changePower=ChangePower,
     changeDirection=ChangeDirection,
     accel=Accel,
     wait=Wait,
