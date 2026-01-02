@@ -1,0 +1,27 @@
+<?xml version="1.0" ?>
+<!DOCTYPE bulletml SYSTEM "../bulletml-extended.dtd">
+
+<bulletml type="vertical"
+          xmlns="http://www.asahi-net.or.jp/~cs8k-cyu/bulletml">
+
+<action label="top">
+    <repeat>
+        <times>100</times>
+        <action>
+            <fire>
+                <direction type="absolute">180+$i*3.6</direction>
+                <speed>2*(1-sin($i*3.6*pi/180))</speed>
+                <bulletRef label="heartBullet"/>
+            </fire>
+        </action>
+    </repeat>
+</action>
+
+<bullet label="heartBullet">
+    <action>
+        <wait>100</wait>
+        <vanish/>
+    </action>
+</bullet>
+
+</bulletml>
